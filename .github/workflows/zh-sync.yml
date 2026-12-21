@@ -1,0 +1,90 @@
+name: zh-sync
+# 一次性辅助工作流：应用 .zh-patch 下的 Rust 补丁，恢复英文原版词典，
+# 并从仓库现有分片重建 zh-CN 词典后提交回 main。
+# 用 GITHUB_TOKEN 推送的提交不会再次触发其他工作流。
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.zh-patch/**'
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 应用 Rust 补丁
+        run: |
+          for p in .zh-patch/rust-*.patch; do
+            git apply --verbose "$p"
+          done
+
+      - name: 恢复英文原版并生成 zh-CN 词典
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, glob, urllib.request
+
+          def sha(path):
+              return hashlib.sha256(open(path, 'rb').read()).hexdigest()
+
+          def baixar(nome):
+              url = 'https://raw.githubusercontent.com/feather-works/feathersheet/main/src/idiomas/' + nome
+              with urllib.request.urlopen(url, timeout=60) as r:
+                  return r.read()
+
+          idiomas = 'src/idiomas'
+
+          # 先在仓库当前中文内容基础上生成 zh-CN 词典（此时 en-US 文件仍是中文）
+          funcoes_zh = open(f'{idiomas}/funcoes.en-US.json', 'rb').read().rstrip(b'\n')
+          with open(f'{idiomas}/funcoes.zh-CN.json', 'wb') as fh:
+              fh.write(funcoes_zh)
+
+          ajuda = json.load(open(f'{idiomas}/en-US.json', encoding='utf-8'))
+          ajuda['idioma'].update({'codigo': 'zh-CN', 'nome': '简体中文', 'moeda': '¥', 'codigoDaMoeda': 'CNY'})
+          with open(f'{idiomas}/zh-CN.json', 'w', encoding='utf-8', newline='\n') as fh:
+              fh.write(json.dumps(ajuda, ensure_ascii=False, indent=1))
+
+          partes = sorted(glob.glob('.zh-dict/part*.json'))
+          assert len(partes) == 15, f'esperava 15 partes, achei {len(partes)}'
+          dicionario = {}
+          for p in partes:
+              dicionario.update(json.load(open(p, encoding='utf-8')))
+          assert len(dicionario) == 6964, f'esperava 6964 chaves, achei {len(dicionario)}'
+          with open(f'{idiomas}/interface.zh-CN.json', 'w', encoding='utf-8', newline='\n') as fh:
+              fh.write(json.dumps(dicionario, ensure_ascii=False, indent=1))
+
+          # 从上游仓库恢复三份英文原版并校验哈希
+          originais = {
+              'interface.en-US.json': '0a332308e6522441b7558e3218c78c66f1cb5f55a4728b33aecc02e82dcc7882',
+              'funcoes.en-US.json': '077871cb53d6ad9fb023209138495abbcdf17e92f6b8420794593bcf5c6cef02',
+              'en-US.json': '22f4d95f68cde01e86c2d6c4f6faf869a35a0f1b710701c0896ff1975ddc4e86',
+          }
+          for nome, esperado in originais.items():
+              dados = baixar(nome)
+              assert hashlib.sha256(dados).hexdigest() == esperado, f'hash inesperado para {nome}'
+              with open(f'{idiomas}/{nome}', 'wb') as fh:
+                  fh.write(dados)
+
+          esperados_zh = {
+              'interface.zh-CN.json': 'cdd0013f666c95d52224a3011a63271565c0806a9568a87343a757ef86e408e2',
+              'funcoes.zh-CN.json': '5e77925f9ef5bad1ffec3c7e2b5d5b59d4450af95c77dc7ed2d18ab6b2d89789',
+              'zh-CN.json': 'ae9cfeaa945926e141b1953cdb24fda11d67ad013d78e94200829cec9643f248',
+          }
+          for nome, esperado in esperados_zh.items():
+              atual = sha(f'{idiomas}/{nome}')
+              assert atual == esperado, f'hash inesperado para {nome}: {atual}'
+          print('dicionarios zh-CN gerados e verificados')
+          PY
+
+      - name: 提交
+        run: |
+          set -euo pipefail
+          git config user.name "zh-sync-bot"
+          git config user.email "zh-sync-bot@users.noreply.github.com"
+          git add crates src/idiomas
+          git commit -m "feat: 正式新增 zh-CN 简体中文语言（全量翻译）"
+          git push

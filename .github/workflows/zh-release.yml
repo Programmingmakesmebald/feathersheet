@@ -1,12 +1,8 @@
 name: zh-release
 # 发布中文版 Release：等待最近的 zh-build 与 zh-macos 成功完成（zh-macos 失败时自动重跑失败 job，最多 3 次），
 # 下载产物（Windows exe 与 macOS 双架构 dmg），创建 tag 与 Release 并上传附件。
-# 仅在本文件变化时触发，发布后不再修改本文件，避免重复触发。
+# 已改为仅手动触发（workflow_dispatch），避免 push 自动发布。
 on:
-  push:
-    branches: [main]
-    paths:
-      - '.github/workflows/zh-release.yml'
   workflow_dispatch:
 
 permissions:

@@ -1,0 +1,157 @@
+--- a/crates/feathersheet/src/configuracao.rs
++++ b/crates/feathersheet/src/configuracao.rs
+@@ -129,12 +129,13 @@
+ fn csv_detectar_padrao() -> bool { true }
+ 
+ /// O idioma da interface para o idioma do sistema ("pt-PT", "en_GB.UTF-8"…):
+-/// português vira pt-BR, espanhol es-ES, francês fr-FR; qualquer outro, inglês.
++/// português vira pt-BR, espanhol es-ES, francês fr-FR, chinês zh-CN; qualquer outro, inglês.
+ pub fn idioma_suportado(sistema: Option<&str>) -> &'static str {
+     match sistema.map(|s| s.to_ascii_lowercase()) {
+         Some(s) if s.starts_with("pt") => "pt-BR",
+         Some(s) if s.starts_with("es") => "es-ES",
+         Some(s) if s.starts_with("fr") => "fr-FR",
++        Some(s) if s.starts_with("zh") => "zh-CN",
+         Some(_) => "en-US",
+         None => "pt-BR",
+     }
+@@ -256,7 +257,7 @@
+ 
+     pub fn separador_csv(&self) -> Option<char> {
+         if self.csv_detectar_separador { None }
+-        else { Some(if self.idioma == "en-US" { ',' } else { ';' }) }
++        else { Some(if matches!(self.idioma.as_str(), "en-US" | "zh-CN") { ',' } else { ';' }) }
+     }
+ 
+     /// Antes desta preferência existir, acento diferente do padrão era escolha manual.
+@@ -276,7 +277,7 @@
+             ..Default::default()
+         });
+         c.existia = existia;
+-        if !matches!(c.idioma.as_str(), "pt-BR" | "en-US" | "es-ES" | "fr-FR") { c.idioma = "pt-BR".into(); }
++        if !matches!(c.idioma.as_str(), "pt-BR" | "en-US" | "es-ES" | "fr-FR" | "zh-CN") { c.idioma = "pt-BR".into(); }
+         c.acento = c.acento.min(feather_ui::tema::ACENTOS.len().saturating_sub(1));
+         c.linhas_visiveis = c.linhas_visiveis.clamp(10, 50);
+         c.colunas_visiveis = c.colunas_visiveis.clamp(6, 24);
+@@ -363,6 +364,7 @@
+         assert_eq!(idioma_suportado(Some("en-GB")), "en-US");
+         assert_eq!(idioma_suportado(Some("de-DE")), "en-US");
+         assert_eq!(idioma_suportado(Some("es_MX.UTF-8")), "es-ES");
++        assert_eq!(idioma_suportado(Some("zh_CN.UTF-8")), "zh-CN");
+         assert_eq!(idioma_suportado(None), "pt-BR");
+     }
+ 
+--- a/crates/feathersheet/src/app/interface_editor.rs
++++ b/crates/feathersheet/src/app/interface_editor.rs
+@@ -195,7 +195,7 @@
+         // a assinatura era enviada só à barra de status, fora do campo de visão.
+         let mut assistente: Option<Element<'_, Msg>> = None;
+         if self.mostrar_fx && self.editor_formula.ativo {
+-            let sugestoes = self.editor_formula.sugestoes_com(&self.edicao,self.config.idioma=="en-US",&self.nomes_chamaveis());
++            let sugestoes = self.editor_formula.sugestoes_com(&self.edicao,matches!(self.config.idioma.as_str(), "en-US" | "zh-CN"),&self.nomes_chamaveis());
+             if !sugestoes.is_empty() {
+                 let mut opcoes = column(Vec::new()).spacing(2);
+                 for (i, s) in sugestoes.iter().enumerate() {
+--- a/crates/feathersheet/src/app/ortografia_ui.rs
++++ b/crates/feathersheet/src/app/ortografia_ui.rs
+@@ -15,10 +15,10 @@
+ use std::path::PathBuf;
+ use std::sync::{Arc, Mutex, OnceLock};
+ 
+-const LINGUAS: [Lingua; 4] = [Lingua::Pt, Lingua::En, Lingua::Es, Lingua::Fr];
++const LINGUAS: [Lingua; 5] = [Lingua::Pt, Lingua::En, Lingua::Es, Lingua::Fr, Lingua::Zh];
+ 
+ fn nome_lingua(l: Lingua) -> &'static str {
+-    match l { Lingua::Pt => "Português", Lingua::En => "English", Lingua::Es => "Español", Lingua::Fr => "Français" }
++    match l { Lingua::Pt => "Português", Lingua::En => "English", Lingua::Es => "Español", Lingua::Fr => "Français", Lingua::Zh => "简体中文" }
+ }
+ 
+ fn listas_do_sistema(l: Lingua) -> &'static [&'static str] {
+@@ -27,6 +27,8 @@
+         Lingua::En => &["/usr/share/dict/american-english", "/usr/share/dict/british-english", "/usr/share/dict/words"],
+         Lingua::Es => &["/usr/share/dict/spanish"],
+         Lingua::Fr => &["/usr/share/dict/french"],
++        // O chinês ainda não tem lista do sistema: usa o dicionario-zh-CN.txt das preferências.
++        Lingua::Zh => &[],
+     }
+ }
+ 
+--- a/crates/feathersheet/src/app/openquery_ui/testes.rs
++++ b/crates/feathersheet/src/app/openquery_ui/testes.rs
+@@ -955,7 +955,7 @@
+     let tabela: Vec<&str> = FAIXA.iter().flat_map(|(_, b)| b.iter().map(|(r, _)| *r)).collect();
+     for r in &rotulos { assert!(tabela.contains(&r.as_str()), "sem descrição: {r:?}"); }
+     for r in &tabela { assert!(rotulos.iter().any(|x| x == r), "não está na faixa: {r:?}"); }
+-    for lingua in ["en-US", "es-ES", "fr-FR"] {
++    for lingua in ["en-US", "es-ES", "fr-FR", "zh-CN"] {
+         let caminho = format!("{}/../../src/idiomas/interface.{lingua}.json", env!("CARGO_MANIFEST_DIR"));
+         let d: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(caminho).unwrap()).unwrap();
+         for (aba, botoes) in FAIXA {
+--- a/crates/feathersheet/src/app/despacho_mensagens.rs
++++ b/crates/feathersheet/src/app/despacho_mensagens.rs
+@@ -1288,14 +1288,14 @@
+             }
+             Msg::AceitarSugestao(i) => {
+                 let extras=self.nomes_chamaveis();
+-                if self.editor_formula.aceitar_sugestao(&mut self.edicao,i,self.config.idioma=="en-US",&extras) {
++                if self.editor_formula.aceitar_sugestao(&mut self.edicao,i,matches!(self.config.idioma.as_str(), "en-US" | "zh-CN"),&extras) {
+                     // O caret vai para depois do "(" (=HO + Tab → =HOJE(|).
+                     let pos = self.editor_formula.cursor.unwrap_or(self.edicao.chars().count());
+                     crate::campo_fx::posicionar(pos)
+                 } else { Task::none() }
+             }
+             Msg::NavegarSugestao(delta) => {
+-                let n=self.editor_formula.sugestoes_com(&self.edicao,self.config.idioma=="en-US",&self.nomes_chamaveis()).len();
++                let n=self.editor_formula.sugestoes_com(&self.edicao,matches!(self.config.idioma.as_str(), "en-US" | "zh-CN"),&self.nomes_chamaveis()).len();
+                 if n>0 {
+                     self.editor_formula.sugestao=(self.editor_formula.sugestao as i32+delta)
+                         .rem_euclid(n as i32) as usize;
+@@ -1303,7 +1303,7 @@
+                 Task::none()
+             }
+             Msg::EnviarEditor => {
+-                if !self.editor_formula.sugestoes_com(&self.edicao,self.config.idioma=="en-US",&self.nomes_chamaveis()).is_empty() {
++                if !self.editor_formula.sugestoes_com(&self.edicao,matches!(self.config.idioma.as_str(), "en-US" | "zh-CN"),&self.nomes_chamaveis()).is_empty() {
+                     // Enquanto houver autocomplete, Enter insere a sugestão.
+                     self.update(Msg::AceitarSugestao(self.editor_formula.sugestao))
+                 } else {
+--- a/crates/feathersheet-core/src/celulas/locale.rs
++++ b/crates/feathersheet-core/src/celulas/locale.rs
+@@ -90,6 +90,21 @@
+         }
+     }
+ 
++    /// 简体中文：`1,250.50`，`¥1,250.50`，公式用 `,` 分隔（中文版 Excel 同英文）。
++    pub fn zh_cn() -> Self {
++        LocaleConfig {
++            code: "zh-CN".into(),
++            name: "简体中文".into(),
++            decimal_separator: '.',
++            thousands_separator: ',',
++            formula_arg_separator: ',',
++            currency_symbol: "¥".into(),
++            currency_code: "CNY".into(),
++            currency_before: true,
++            currency_space: false,
++        }
++    }
++
+     /// As que já vêm prontas, pelo código; as outras chegam do arquivo de língua.
+     pub fn embutida(code: &str) -> Option<Self> {
+         match code {
+@@ -97,6 +112,7 @@
+             "en-US" | "en_US" | "en" => Some(Self::en_us()),
+             "es-ES" | "es_ES" | "es" => Some(Self::es_es()),
+             "fr-FR" | "fr_FR" | "fr" => Some(Self::fr_fr()),
++            "zh-CN" | "zh_CN" | "zh" => Some(Self::zh_cn()),
+             _ => None,
+         }
+     }
+@@ -305,6 +321,7 @@
+         assert_eq!(LocaleConfig::embutida("en").unwrap().formula_arg_separator, ',');
+         assert_eq!(LocaleConfig::embutida("es").unwrap().formula_arg_separator, ';');
+         assert_eq!(LocaleConfig::embutida("fr-FR").unwrap().thousands_separator, ' ');
++        assert_eq!(LocaleConfig::embutida("zh-CN").unwrap().formula_arg_separator, ',');
+         assert!(LocaleConfig::embutida("de-DE").is_none(), "as outras vêm do arquivo de língua");
+     }
+ 

@@ -1,0 +1,190 @@
+--- a/crates/feathersheet/src/app/ajuda.rs
++++ b/crates/feathersheet/src/app/ajuda.rs
+@@ -13,23 +13,26 @@
+ const JSON_EN: &str = include_str!("../../../../src/idiomas/en-US.json");
+ const JSON_ES: &str = include_str!("../../../../src/idiomas/es-ES.json");
+ const JSON_FR: &str = include_str!("../../../../src/idiomas/fr-FR.json");
++const JSON_ZH: &str = include_str!("../../../../src/idiomas/zh-CN.json");
+ const TOPICOS: &[&str] = &[
+     "comecar", "formulas", "preencher", "abas", "formatar", "tabelas",
+     "celulas", "auditoria", "previsao", "vinculos", "objetos", "graficos",
+     "comentarios", "desenhar", "impressao", "dados", "macros", "vba",
+     "arquivos", "config",
+ ];
+-/// As fotos dos tópicos de "Como usar", uma por língua (pt, en, es, fr), feitas por
++/// As fotos dos tópicos de "Como usar", uma por língua (pt, en, es, fr, zh), feitas por
+ /// `scripts/ajuda_fotos.sh` (modo de captura, 960×600, 256 cores). Faltar uma não compila.
++/// O chinês ainda não tem capturas próprias e reaproveita as fotos em inglês (en-US).
+ macro_rules! fotos {
+     ($($t:literal),* $(,)?) => { &[$(($t, [
+         include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/ajuda_fotos/pt-BR/", $t, ".png")) as &[u8],
+         include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/ajuda_fotos/en-US/", $t, ".png")),
+         include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/ajuda_fotos/es-ES/", $t, ".png")),
+         include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/ajuda_fotos/fr-FR/", $t, ".png")),
++        include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/ajuda_fotos/en-US/", $t, ".png")),
+     ])),*] };
+ }
+-const FOTOS: &[(&str, [&[u8]; 4])] = fotos!(
++const FOTOS: &[(&str, [&[u8]; 5])] = fotos!(
+     "comecar", "formulas", "preencher", "abas", "formatar", "tabelas",
+     "celulas", "auditoria", "previsao", "vinculos", "objetos", "graficos",
+     "comentarios", "desenhar", "impressao", "dados", "featherquery", "macros", "vba",
+@@ -58,9 +61,9 @@
+     let corpo: Vec<&str> = fq["corpo"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+     let mut linhas = corpo.first().map(|l| vec![Linha::Texto((*l).to_owned())]).unwrap_or_default();
+     if let Some((_, png)) = FOTOS.iter().find(|(t, _)| *t == "featherquery") {
+-        linhas.push(Linha::Imagem { png: png[lingua.min(3)], legenda: fq["legenda"].as_str().unwrap_or_default().to_owned() });
++        linhas.push(Linha::Imagem { png: png[lingua.min(4)], legenda: fq["legenda"].as_str().unwrap_or_default().to_owned() });
+     }
+-    // Ids fixos (a ordem dos assuntos é a mesma nas quatro línguas): o ícone de cada cartão sai deles.
++    // Ids fixos (a ordem dos assuntos é a mesma nas cinco línguas): o ícone de cada cartão sai deles.
+     const ASSUNTOS: [&str; 5] = ["fq-obter", "fq-transformar", "fq-grandes", "fq-salvas", "fq-editor"];
+     const ABAS: [&str; 4] = ["fq-faixa-inicio", "fq-faixa-transformar", "fq-faixa-adicionar", "fq-faixa-exibir"];
+     let mut topicos = vec![Topico { id: "fq-visao".into(), titulo: tr!("Visão geral").to_owned(), linhas }];
+@@ -100,14 +103,14 @@
+         let (Some((_, png)), Some((_, legenda))) = (FOTOS.iter().find(|(f, _)| *f == t.id), LEGENDAS_FQ.iter().find(|(f, _)| *f == t.id)) else { continue };
+         // Nas abas da faixa a foto vem antes da lista de botões.
+         let onde = if t.id.starts_with("fq-faixa") { 0 } else { t.linhas.len().min(1) };
+-        t.linhas.insert(onde, Linha::Imagem { png: png[lingua.min(3)], legenda: tr!(legenda).to_owned() });
++        t.linhas.insert(onde, Linha::Imagem { png: png[lingua.min(4)], legenda: tr!(legenda).to_owned() });
+     }
+     topicos
+ }
+ fn tr(root: &Value, secao: &str, key: &str) -> String {
+     root[secao][key].as_str().unwrap_or(key).to_owned()
+ }
+-/// `lingua`: 0 pt, 1 en, 2 es, 3 fr (a foto de cada tópico, depois da primeira linha).
++/// `lingua`: 0 pt, 1 en, 2 es, 3 fr, 4 zh (a foto de cada tópico, depois da primeira linha).
+ fn topicos_uso(json: &Value, lingua: usize) -> Vec<Topico> {
+     TOPICOS.iter().map(|id| {
+         let topic = &json["ajuda"]["comoUsar"][*id];
+@@ -120,7 +123,7 @@
+             }).collect();
+         if let Some((_, png)) = FOTOS.iter().find(|(t, _)| t == id) {
+             let legenda = topic["legenda"].as_str().unwrap_or_default().to_owned();
+-            linhas.insert(linhas.len().min(1), Linha::Imagem { png: png[lingua.min(3)], legenda });
++            linhas.insert(linhas.len().min(1), Linha::Imagem { png: png[lingua.min(4)], legenda });
+         }
+         Topico { id:(*id).into(), titulo:topic["titulo"].as_str().unwrap_or(id).into(), linhas }
+     }).collect()
+@@ -137,7 +140,7 @@
+                     .unwrap_or_else(|| if idioma.starts_with("pt") { apelidos.first().copied().unwrap_or(nome) } else { nome });
+                 let (args, doc) = crate::idioma::ajuda_funcao_em(nome, idioma)
+                     .unwrap_or_else(|| (ajuda.args.iter().map(|a| (*a).to_owned()).collect(), ajuda.doc.to_owned()));
+-                let sep = if idioma.starts_with("en") { ", " } else { "; " };
++                let sep = if idioma.starts_with("en") || idioma.starts_with("zh") { ", " } else { "; " };
+                 linhas.push(Linha::Exemplo(format!("{}({})", principal, args.join(sep))));
+                 linhas.push(Linha::Texto(doc));
+                 // Português + nome internacional permanecem encontráveis.
+@@ -171,7 +174,8 @@
+ fn construir(idioma:&str) -> Catalogo {
+     let origem = if idioma.starts_with("en") { JSON_EN }
+         else if idioma.starts_with("es") { JSON_ES }
+-        else if idioma.starts_with("fr") { JSON_FR } else { JSON_PT };
++        else if idioma.starts_with("fr") { JSON_FR }
++        else if idioma.starts_with("zh") { JSON_ZH } else { JSON_PT };
+     let json:Value=serde_json::from_str(origem).expect("Ajuda de planilha inválida");
+     Catalogo {
+         titulo:tr(&json["ajuda"],"rotulos","titulo"),
+@@ -181,10 +185,10 @@
+         proximo:tr(&json["ajuda"],"rotulos","proximo"),
+         nesta_secao:tr(&json["ajuda"],"rotulos","nestaSecao"),
+         secoes:vec![
+-            secao(&json,"uso",topicos_uso(&json, ["pt","en","es","fr"].iter().position(|l| idioma.starts_with(l)).unwrap_or(0))),
++            secao(&json,"uso",topicos_uso(&json, ["pt","en","es","fr","zh"].iter().position(|l| idioma.starts_with(l)).unwrap_or(0))),
+             secao(&json,"funcoes",topicos_funcoes(&json, idioma)),
+             secao(&json,"macros",ajuda_macros::montar(&json)),
+-            secao(&json,"featherquery",topicos_featherquery(&json, ["pt","en","es","fr"].iter().position(|l| idioma.starts_with(l)).unwrap_or(0))),
++            secao(&json,"featherquery",topicos_featherquery(&json, ["pt","en","es","fr","zh"].iter().position(|l| idioma.starts_with(l)).unwrap_or(0))),
+             secao(&json,"atalhos",ajuda_atalhos::montar(&json)),
+         ],
+     }
+@@ -201,6 +205,7 @@
+     let i = match crate::idioma::Lingua::de_codigo(idioma) {
+         crate::idioma::Lingua::Pt => 0, crate::idioma::Lingua::En => 1, crate::idioma::Lingua::Es => 2,
+         crate::idioma::Lingua::Fr => 3,
++        crate::idioma::Lingua::Zh => 4,
+     };
+     IDIOMA_AJUDA.store(i, std::sync::atomic::Ordering::Relaxed);
+ }
+@@ -209,10 +214,12 @@
+     static EN:OnceLock<Catalogo>=OnceLock::new();
+     static ES:OnceLock<Catalogo>=OnceLock::new();
+     static FR:OnceLock<Catalogo>=OnceLock::new();
++    static ZH:OnceLock<Catalogo>=OnceLock::new();
+     match IDIOMA_AJUDA.load(std::sync::atomic::Ordering::Relaxed) {
+         1 => EN.get_or_init(|| construir("en-US")),
+         2 => ES.get_or_init(|| construir("es-ES")),
+         3 => FR.get_or_init(|| construir("fr-FR")),
++        4 => ZH.get_or_init(|| construir("zh-CN")),
+         _ => PT.get_or_init(|| construir("pt-BR")),
+     }
+ }
+@@ -295,14 +302,14 @@
+         assert!(t.iter().all(|x| !x.linhas.is_empty()), "nenhum tópico vazio");
+     }
+ 
+-    /// Toda foto da Ajuda abre, e todo tópico com foto tem legenda nas quatro línguas.
++    /// Toda foto da Ajuda abre, e todo tópico com foto tem legenda nas cinco línguas.
+     #[test] fn fotos_da_ajuda_abrem_e_tem_legenda() {
+         for (topico, pngs) in FOTOS {
+             assert!(TOPICOS.contains(topico) || topico.starts_with("fq-") || *topico == "featherquery", "{topico}");
+             assert!(!topico.starts_with("fq-") || LEGENDAS_FQ.iter().any(|(f, _)| f == topico), "{topico} sem legenda");
+             for png in pngs { assert!(pelicano::Image::from_png(png).is_some(), "{topico}"); }
+         }
+-        for origem in [JSON_PT, JSON_EN, JSON_ES, JSON_FR] {
++        for origem in [JSON_PT, JSON_EN, JSON_ES, JSON_FR, JSON_ZH] {
+             let json: Value = serde_json::from_str(origem).unwrap();
+             for (topico, _) in FOTOS.iter().filter(|(t, _)| !t.starts_with("fq-")) {
+                 assert!(json["ajuda"]["comoUsar"][*topico]["legenda"].as_str().is_some_and(|l| !l.is_empty()), "{topico}");
+@@ -320,7 +327,7 @@
+         assert!(md.contains("```\n"), "exemplos em bloco de código");
+     }
+     #[test] fn ambos_os_idiomas_carregam_guia_completo() {
+-        for idioma in ["pt-BR","en-US","es-ES","fr-FR"] {
++        for idioma in ["pt-BR","en-US","es-ES","fr-FR","zh-CN"] {
+             let c=construir(idioma);
+             assert_eq!(c.secoes.len(),5);
+             // Todo tópico de "Como usar" existe no JSON do idioma (não cai no id).
+@@ -357,7 +364,7 @@
+         use feather_ui::ajuda::Evento;
+         // Cada exemplo (sintaxe de função ou código de macro) vira a mensagem de copiar
+         // com o mesmo texto exibido, nos dois idiomas.
+-        for idioma in ["pt-BR","en-US","es-ES","fr-FR"] {
++        for idioma in ["pt-BR","en-US","es-ES","fr-FR","zh-CN"] {
+             let cat=construir(idioma);
+             let exemplos:Vec<&String>=cat.secoes.iter().flat_map(|s|&s.topicos)
+                 .flat_map(|t|&t.linhas).filter_map(|l|match l {Linha::Exemplo(x)=>Some(x),_=>None}).collect();
+--- a/crates/feathersheet/src/app/atalhos_teclado.rs
++++ b/crates/feathersheet/src/app/atalhos_teclado.rs
+@@ -161,7 +161,7 @@
+         return format!("{:02}:{:02}", minutos / 60, minutos % 60);
+     }
+     let (y, m, d) = serial_to_ymd(serial.floor() as i64);
+-    if app.config.idioma == "en-US" { format!("{y:04}-{m:02}-{d:02}") } else { format!("{d:02}/{m:02}/{y:04}") }
++    if matches!(app.config.idioma.as_str(), "en-US" | "zh-CN") { format!("{y:04}-{m:02}-{d:02}") } else { format!("{d:02}/{m:02}/{y:04}") }
+ }
+ 
+ /// A aba visível ao lado da atual (as ocultas ficam no arquivo e não pegam a seleção).
+--- a/crates/feathersheet/src/app/dinamica_ui/config_campo.rs
++++ b/crates/feathersheet/src/app/dinamica_ui/config_campo.rs
+@@ -120,7 +120,7 @@
+ /// Número como se digita no idioma da interface.
+ fn numero_texto(x: f64) -> String {
+     let t = if x.fract() == 0.0 && x.abs() < 1e15 { format!("{}", x as i64) } else { format!("{x}") };
+-    if crate::idioma::lingua() == crate::idioma::Lingua::En { t } else { t.replace('.', ",") }
++    if matches!(crate::idioma::lingua(), crate::idioma::Lingua::En | crate::idioma::Lingua::Zh) { t } else { t.replace('.', ",") }
+ }
+ 
+ /// Faixas de ~10 grupos com passo "redondo" (1, 2, 5 × 10ⁿ), do mínimo ao
+--- a/crates/feathersheet/src/app/despacho_secundario.rs
++++ b/crates/feathersheet/src/app/despacho_secundario.rs
+@@ -2058,7 +2058,7 @@
+                 Task::none()
+             }
+             Msg::Idioma(codigo) => {
+-                if matches!(codigo, "pt-BR" | "en-US" | "es-ES" | "fr-FR") {
++                if matches!(codigo, "pt-BR" | "en-US" | "es-ES" | "fr-FR" | "zh-CN") {
+                     self.confirmar();
+                     self.config.idioma = codigo.to_owned();
+                     feathersheet_core::set_locale_config(self.regionalizacao());

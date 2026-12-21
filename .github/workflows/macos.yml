@@ -1,16 +1,17 @@
 # Instalador do macOS (meta da v0.1.0): .dmg com o FeatherSheet.app, um
-# para Intel (x86_64) e um para Apple Silicon (aarch64). Roda ao publicar
-# uma tag vX.Y.Z ou à mão (Actions ▸ macOS ▸ Run workflow). Sem assinatura
-# nem notarização ainda (v0.9): o macOS pede "Abrir assim mesmo" na
-# primeira vez (botão direito ▸ Abrir).
+# para Intel (x86_64) e um para Apple Silicon (aarch64). Roda à mão
+# (Actions ▸ macOS ▸ Run workflow). Sem assinatura nem notarização ainda (v0.9):
+# o macOS pede "Abrir assim mesmo" na primeira vez (botão direito ▸ Abrir).
+#
+# Fork: o gatilho push de tag v* foi removido para não gerar dmg em inglês
+# nem anexá-lo ao Release a partir deste workflow; a versão em chinês é
+# construída por zh-macos.yml.
 #
 # Atenção: o repositório tem de compilar sozinho — dependências por caminho
 # (`../../../feather-io`, `[patch]` para cópias locais) quebram este job.
 name: macOS
 
 on:
-  push:
-    tags: ["v*"]
   workflow_dispatch:
 
 permissions:

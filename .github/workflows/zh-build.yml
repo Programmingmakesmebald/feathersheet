@@ -1,0 +1,63 @@
+name: zh-build
+# 中文界面版云端编译与验证：合并 .zh-dict 分片覆盖界面字典，
+# 编译后离屏自拍一张截图，连同 exe 一起提交回仓库供下载验证。
+# 只在 workflow 文件或分片变化时触发，避免截图提交造成循环。
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/zh-build.yml'
+      - '.zh-dict/part01.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 合并中文界面字典
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, glob
+          partes = sorted(glob.glob('.zh-dict/part*.json'))
+          assert len(partes) == 15, f'esperava 15 partes, achei {len(partes)}'
+          d = {}
+          for p in partes:
+              d.update(json.load(open(p, encoding='utf-8')))
+          assert len(d) == 6964, f'esperava 6964 chaves, achei {len(d)}'
+          with open('src/idiomas/interface.en-US.json', 'w', encoding='utf-8', newline='\n') as fh:
+              json.dump(d, fh, ensure_ascii=False, indent=1)
+          print('dicionario chines:', len(d), 'chaves de', len(partes), 'partes')
+          PY
+
+      - name: 编译
+        working-directory: crates/feathersheet
+        shell: bash
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: cargo build --release --locked
+
+      - name: 离屏自拍
+        shell: bash
+        env:
+          FEATHERSHEET_CAPTURAR: zh-caption.png
+          FEATHERSHEET_CAPTURAR_IDIOMA: en-US
+          FEATHERSHEET_CAPTURAR_MENU_CLASSICO: "1"
+        run: |
+          timeout 120 crates/feathersheet/target/release/feathersheet.exe || true
+          ls -la zh-caption.png || echo "NO_CAPTURE"
+
+      - name: 提交截图和 exe
+        shell: bash
+        run: |
+          cp crates/feathersheet/target/release/feathersheet.exe feathersheet-zh-test.exe
+          git config user.name "zh-build-bot"
+          git config user.email "zh-build-bot@users.noreply.github.com"
+          git add -f zh-caption.png feathersheet-zh-test.exe
+          git commit -m "chore: 中文界面验证截图与测试 exe [skip ci]" || true
+          git push || true

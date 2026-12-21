@@ -1,6 +1,6 @@
 name: zh-build
-# 中文界面版云端编译与验证：合并 .zh-dict 分片覆盖界面字典，
-# 编译后离屏自拍一张截图，连同 exe 一起提交回仓库供下载验证。
+# 中文界面版 Windows 构建与验证：合并 .zh-dict 分片覆盖界面字典，
+# 编译后离屏自拍一张截图，连同 exe 一起作为 artifact 上传，并提交回仓库供下载验证。
 # 只在 workflow 文件或分片变化时触发，避免截图提交造成循环。
 on:
   push:
@@ -52,6 +52,14 @@ jobs:
           timeout 120 crates/feathersheet/target/release/feathersheet.exe || true
           ls -la zh-caption.png || echo "NO_CAPTURE"
 
+      - name: 上传 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: feathersheet-zh-windows
+          path: |
+            zh-caption.png
+            crates/feathersheet/target/release/feathersheet.exe
+
       - name: 提交截图和 exe
         shell: bash
         run: |
@@ -60,4 +68,8 @@ jobs:
           git config user.email "zh-build-bot@users.noreply.github.com"
           git add -f zh-caption.png feathersheet-zh-test.exe
           git commit -m "chore: 中文界面验证截图与测试 exe [skip ci]" || true
-          git push || true
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main || true
+            git push && break
+            sleep 5
+          done

@@ -1,5 +1,5 @@
 name: zh-release
-# 发布中文版 Release：等待最近的 zh-build 与 zh-macos 成功完成，
+# 发布中文版 Release：等待最近的 zh-build 与 zh-macos 成功完成（zh-macos 失败时自动重跑失败 job，最多 3 次），
 # 下载产物（Windows exe 与 macOS 双架构 dmg），创建 tag 与 Release 并上传附件。
 # 仅在本文件变化时触发，发布后不再修改本文件，避免重复触发。
 on:
@@ -11,7 +11,7 @@ on:
 
 permissions:
   contents: write
-  actions: read
+  actions: write
 
 jobs:
   release:
@@ -23,7 +23,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for i in $(seq 1 90); do
+          retries=0
+          for i in $(seq 1 140); do
             s1=$(gh run list --workflow=zh-build.yml --limit 1 --json status,conclusion -q '.[0] | "\(.status) \(.conclusion)"')
             s2=$(gh run list --workflow=zh-macos.yml --limit 1 --json status,conclusion -q '.[0] | "\(.status) \(.conclusion)"')
             echo "[$i] zh-build: $s1 | zh-macos: $s2"
@@ -31,8 +32,25 @@ jobs:
               echo "both succeeded"
               break
             fi
-            case "$s1" in completed\ * ) [ "$s1" = "completed success" ] || { echo "zh-build failed: $s1"; exit 1; };; esac
-            case "$s2" in completed\ * ) [ "$s2" = "completed success" ] || { echo "zh-macos failed: $s2"; exit 1; };; esac
+            case "$s2" in
+              completed\ failure|completed\ cancelled)
+                if [ "$retries" -lt 3 ]; then
+                  n=$(gh run list --workflow=zh-macos.yml --limit 1 --json databaseId -q '.[0].databaseId')
+                  echo "zh-macos failed, rerun failed jobs of run $n (retry $((retries+1)))"
+                  gh run rerun "$n" --failed || true
+                  retries=$((retries+1))
+                  sleep 20
+                  continue
+                else
+                  echo "zh-macos still failing after 3 retries"; exit 1
+                fi
+                ;;
+            esac
+            case "$s1" in
+              completed\ failure|completed\ cancelled)
+                echo "zh-build failed: $s1"; exit 1
+                ;;
+            esac
             sleep 30
           done
           [ "$s1" = "completed success" ] && [ "$s2" = "completed success" ]

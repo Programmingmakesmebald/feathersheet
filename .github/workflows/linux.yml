@@ -2,11 +2,10 @@
 # o pacote rodar no Ubuntu 22.04+, Debian 12+, Mint 21+ e Fedora. Compilado numa
 # máquina nova, o binário pedia a glibc 2.43 e não abria no Debian 13 nem no Mint 22.
 # Usa o mesmo pacote/gerar.sh do lançamento; SEM_CONTEINER porque o job já é o Debian 12.
+# Fork: gatilho push de tag v* removido para não rodar build em inglês a cada Release.
 name: Linux
 
 on:
-  push:
-    tags: ['v*']
   workflow_dispatch:
   pull_request:
     paths: ['.github/workflows/linux.yml', 'pacote/**']

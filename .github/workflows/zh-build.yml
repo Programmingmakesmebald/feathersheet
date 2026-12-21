@@ -1,13 +1,12 @@
 name: zh-build
-# 中文界面版 Windows 构建与验证：合并 .zh-dict 分片覆盖界面字典，
-# 编译后离屏自拍一张截图，连同 exe 一起作为 artifact 上传，并提交回仓库供下载验证。
-# 只在 workflow 文件或分片变化时触发，避免截图提交造成循环。
+# 简体中文版 Windows 构建与验证：校验已提交的 zh-CN 界面词典后编译，
+# 编译后离屏自拍一张中文界面截图，连同 exe 一起作为 artifact 上传，并提交回仓库供下载测试。
+# 只在 workflow 文件变化时触发，避免提交截图造成循环。
 on:
   push:
     branches: [main]
     paths:
       - '.github/workflows/zh-build.yml'
-      - '.zh-dict/part01.json'
   workflow_dispatch:
 
 permissions:
@@ -19,20 +18,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 合并中文界面字典
+      - name: 校验中文界面词典
         shell: bash
         run: |
           python - <<'PY'
           import json, glob
+          with open('src/idiomas/interface.zh-CN.json', encoding='utf-8') as fh:
+              zh = json.load(fh)
+          assert len(zh) == 6964, f'esperava 6964 chaves, achei {len(zh)}'
           partes = sorted(glob.glob('.zh-dict/part*.json'))
           assert len(partes) == 15, f'esperava 15 partes, achei {len(partes)}'
           d = {}
           for p in partes:
               d.update(json.load(open(p, encoding='utf-8')))
-          assert len(d) == 6964, f'esperava 6964 chaves, achei {len(d)}'
-          with open('src/idiomas/interface.en-US.json', 'w', encoding='utf-8', newline='\n') as fh:
-              json.dump(d, fh, ensure_ascii=False, indent=1)
-          print('dicionario chines:', len(d), 'chaves de', len(partes), 'partes')
+          assert zh == d, 'interface.zh-CN.json 与 .zh-dict 分片不一致'
+          print('zh-CN dicionario:', len(zh), 'chaves verificadas')
           PY
 
       - name: 编译
@@ -46,7 +46,7 @@ jobs:
         shell: bash
         env:
           FEATHERSHEET_CAPTURAR: zh-caption.png
-          FEATHERSHEET_CAPTURAR_IDIOMA: en-US
+          FEATHERSHEET_CAPTURAR_IDIOMA: zh-CN
           FEATHERSHEET_CAPTURAR_MENU_CLASSICO: "1"
         run: |
           timeout 120 crates/feathersheet/target/release/feathersheet.exe || true

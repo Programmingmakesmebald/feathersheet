@@ -5,11 +5,11 @@
 #
 # Como os outros jobs, só passa com o repositório compilando sozinho: um
 # `[patch]` para cópia local quebra este job.
+# [fork] 改为仅手动触发：中文版 Windows 构建由 zh-build.yml 负责，
+# 避免每次推送 main 都额外触发约 30 分钟的编译验证。
 name: Windows
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 jobs:

@@ -5,12 +5,11 @@
 #
 # Como o macos.yml, só passa com o repositório compilando sozinho: um
 # `[patch]` para cópia local (`../../../feather-io`) quebra este job.
+# [fork] 改为仅手动触发：避免每次推送 main 都自动跑一遍单测。
 name: Testes
 
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_dispatch:
 
 jobs:
   testes:

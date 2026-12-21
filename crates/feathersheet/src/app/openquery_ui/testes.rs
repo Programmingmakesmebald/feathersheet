@@ -955,7 +955,7 @@ fn todo_botao_da_faixa_tem_descricao_traduzida() {
     let tabela: Vec<&str> = FAIXA.iter().flat_map(|(_, b)| b.iter().map(|(r, _)| *r)).collect();
     for r in &rotulos { assert!(tabela.contains(&r.as_str()), "sem descrição: {r:?}"); }
     for r in &tabela { assert!(rotulos.iter().any(|x| x == r), "não está na faixa: {r:?}"); }
-    for lingua in ["en-US", "es-ES", "fr-FR"] {
+    for lingua in ["en-US", "es-ES", "fr-FR", "zh-CN"] {
         let caminho = format!("{}/../../src/idiomas/interface.{lingua}.json", env!("CARGO_MANIFEST_DIR"));
         let d: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(caminho).unwrap()).unwrap();
         for (aba, botoes) in FAIXA {

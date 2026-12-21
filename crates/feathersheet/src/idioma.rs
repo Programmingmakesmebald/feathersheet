@@ -23,32 +23,36 @@ use std::sync::OnceLock;
 const JSON_INTERFACE_EN: &str = include_str!("../../../src/idiomas/interface.en-US.json");
 const JSON_INTERFACE_ES: &str = include_str!("../../../src/idiomas/interface.es-ES.json");
 const JSON_INTERFACE_FR: &str = include_str!("../../../src/idiomas/interface.fr-FR.json");
+const JSON_INTERFACE_ZH: &str = include_str!("../../../src/idiomas/interface.zh-CN.json");
 const JSON_FUNCOES_PT: &str = include_str!("../../../src/idiomas/funcoes.pt-BR.json");
 const JSON_FUNCOES_EN: &str = include_str!("../../../src/idiomas/funcoes.en-US.json");
 const JSON_FUNCOES_ES: &str = include_str!("../../../src/idiomas/funcoes.es-ES.json");
 const JSON_FUNCOES_FR: &str = include_str!("../../../src/idiomas/funcoes.fr-FR.json");
+const JSON_FUNCOES_ZH: &str = include_str!("../../../src/idiomas/funcoes.zh-CN.json");
 
 /// Os idiomas da interface. O português é a fonte (as chaves).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Lingua { Pt, En, Es, Fr }
+pub enum Lingua { Pt, En, Es, Fr, Zh }
 
 impl Lingua {
     pub fn de_codigo(codigo: &str) -> Self {
         if codigo.starts_with("en") { Lingua::En }
         else if codigo.starts_with("es") { Lingua::Es }
         else if codigo.starts_with("fr") { Lingua::Fr }
+        else if codigo.starts_with("zh") { Lingua::Zh }
         else { Lingua::Pt }
     }
     pub fn codigo(self) -> &'static str {
-        match self { Lingua::Pt => "pt-BR", Lingua::En => "en-US", Lingua::Es => "es-ES", Lingua::Fr => "fr-FR" }
+        match self { Lingua::Pt => "pt-BR", Lingua::En => "en-US", Lingua::Es => "es-ES", Lingua::Fr => "fr-FR", Lingua::Zh => "zh-CN" }
     }
     fn indice(self) -> u8 { self as u8 }
     /// Os idiomas com nomes de função próprios, que o motor não entende (ele lê português e
     /// inglês): a fórmula digitada passa pelo de-para antes de ir ao motor.
+    /// O chinês mantém os nomes de função em inglês, então fica fora do de-para.
     pub fn nomes_proprios(self) -> bool { matches!(self, Lingua::Es | Lingua::Fr) }
-    pub const TODAS: [Lingua; 4] = [Lingua::Pt, Lingua::En, Lingua::Es, Lingua::Fr];
+    pub const TODAS: [Lingua; 5] = [Lingua::Pt, Lingua::En, Lingua::Es, Lingua::Fr, Lingua::Zh];
     fn de_indice(i: u8) -> Self {
-        match i { 1 => Lingua::En, 2 => Lingua::Es, 3 => Lingua::Fr, _ => Lingua::Pt }
+        match i { 1 => Lingua::En, 2 => Lingua::Es, 3 => Lingua::Fr, 4 => Lingua::Zh, _ => Lingua::Pt }
     }
 }
 
@@ -106,6 +110,7 @@ pub fn dicionario_de(l: Lingua) -> &'static HashMap<String, String> {
     static EN: OnceLock<HashMap<String, String>> = OnceLock::new();
     static ES: OnceLock<HashMap<String, String>> = OnceLock::new();
     static FR: OnceLock<HashMap<String, String>> = OnceLock::new();
+    static ZH: OnceLock<HashMap<String, String>> = OnceLock::new();
     static PT: OnceLock<HashMap<String, String>> = OnceLock::new();
     let ler = |json: &str| -> HashMap<String, String> {
         let mapa: HashMap<String, String> = serde_json::from_str(json)
@@ -117,6 +122,7 @@ pub fn dicionario_de(l: Lingua) -> &'static HashMap<String, String> {
         Lingua::En => EN.get_or_init(|| ler(JSON_INTERFACE_EN)),
         Lingua::Es => ES.get_or_init(|| ler(JSON_INTERFACE_ES)),
         Lingua::Fr => FR.get_or_init(|| ler(JSON_INTERFACE_FR)),
+        Lingua::Zh => ZH.get_or_init(|| ler(JSON_INTERFACE_ZH)),
     }
 }
 
@@ -151,7 +157,7 @@ pub fn tirar_faltas() -> std::collections::BTreeSet<String> {
 /// sem correspondência, devolve o próprio texto. Serve a quem decide algo
 /// pelo rótulo exibido (ícone do item de menu, por exemplo).
 pub fn original(mostrado: &str) -> &str {
-    static INVERSOS: OnceLock<[HashMap<&'static str, &'static str>; 4]> = OnceLock::new();
+    static INVERSOS: OnceLock<[HashMap<&'static str, &'static str>; 5]> = OnceLock::new();
     let l = lingua();
     if l == Lingua::Pt { return mostrado; }
     let inv = INVERSOS.get_or_init(|| Lingua::TODAS.map(|l| {
@@ -331,11 +337,11 @@ pub fn ajuda_traduzida(h: &feathersheet_core::funcoes::function_help::FunctionHe
 }
 
 /// Assinatura `NOME(arg1; arg2)` no idioma da interface: o nome do de-para
-/// e o separador do idioma (vírgula só em inglês).
+/// e o separador do idioma (vírgula só em inglês e chinês).
 pub fn assinatura(nome: &str, h: &feathersheet_core::funcoes::function_help::FunctionHelp) -> String {
     let l = lingua();
     if l == Lingua::Pt { return feathersheet_core::funcoes::function_help::signature(nome, h); }
-    let separador = if l == Lingua::En { ", " } else { "; " };
+    let separador = if matches!(l, Lingua::En | Lingua::Zh) { ", " } else { "; " };
     format!("{}({})", nome_funcao(nome), ajuda_traduzida(h).0.join(separador))
 }
 
@@ -367,8 +373,8 @@ pub struct FuncoesIdioma {
 }
 
 pub fn funcoes_de(l: Lingua) -> &'static FuncoesIdioma {
-    static F: OnceLock<[FuncoesIdioma; 4]> = OnceLock::new();
-    let todos = F.get_or_init(|| [JSON_FUNCOES_PT, JSON_FUNCOES_EN, JSON_FUNCOES_ES, JSON_FUNCOES_FR].map(|json| {
+    static F: OnceLock<[FuncoesIdioma; 5]> = OnceLock::new();
+    let todos = F.get_or_init(|| [JSON_FUNCOES_PT, JSON_FUNCOES_EN, JSON_FUNCOES_ES, JSON_FUNCOES_FR, JSON_FUNCOES_ZH].map(|json| {
         let mut f: FuncoesIdioma = serde_json::from_str(json).expect("funcoes.<idioma>.json inválido");
         f.canonicos = f.nomes.iter().map(|(c, n)| (n.to_uppercase(), c.clone())).collect();
         f
@@ -556,7 +562,7 @@ mod tests {
             }
         }
         assert!(chaves.len() > 500, "só {} textos prontos achados no motor", chaves.len());
-        let faltam: Vec<String> = [Lingua::En, Lingua::Es, Lingua::Fr].into_iter().flat_map(|l| {
+        let faltam: Vec<String> = [Lingua::En, Lingua::Es, Lingua::Fr, Lingua::Zh].into_iter().flat_map(|l| {
             let d = dicionario_de(l);
             chaves.iter().filter(move |k| !d.contains_key(*k)).map(move |k| format!("{}: {k:?}", l.codigo()))
         }).collect();
@@ -566,7 +572,7 @@ mod tests {
     /// O valor lógico da célula sai do dicionário de funções: toda língua precisa de TRUE e FALSE.
     #[test]
     fn toda_lingua_tem_as_palavras_do_valor_logico() {
-        let esperado = [("VERDADEIRO", "FALSO"), ("TRUE", "FALSE"), ("VERDADERO", "FALSO"), ("VRAI", "FAUX")];
+        let esperado = [("VERDADEIRO", "FALSO"), ("TRUE", "FALSE"), ("VERDADERO", "FALSO"), ("VRAI", "FAUX"), ("TRUE", "FALSE")];
         for (l, par) in Lingua::TODAS.into_iter().zip(esperado) {
             assert_eq!(logicos_de(l), par, "{}", l.codigo());
             // Os 11 códigos de erro do motor, todos com a forma da língua.
@@ -659,7 +665,7 @@ mod tests {
         let usadas = chaves_usadas();
         assert!(usadas.len() > 2000, "a varredura achou só {} chaves", usadas.len());
         // Inglês e espanhol, cada um com o seu arquivo.
-        let faltam: Vec<_> = [Lingua::En, Lingua::Es, Lingua::Fr].iter().flat_map(|l| usadas.iter()
+        let faltam: Vec<_> = [Lingua::En, Lingua::Es, Lingua::Fr, Lingua::Zh].iter().flat_map(|l| usadas.iter()
             .filter(|(k, _)| !dicionario_de(*l).contains_key(k))
             .map(move |(k, onde)| format!("{}: {onde}: {k:?}", l.codigo()))).collect();
         assert!(faltam.is_empty(), "{} chave(s) sem tradução:\n{}", faltam.len(), faltam.join("\n"));
@@ -713,6 +719,16 @@ mod tests {
                 .filter(|outro| !outro.eq_ignore_ascii_case(c)).map(|outro| format!("{c} → {n} (motor lê {outro})")))
             .collect();
         assert!(trocados.is_empty(), "{trocados:?}");
+    }
+
+    /// Chinês: a interface sai em chinês e as funções continuam com o nome em inglês.
+    #[test]
+    fn com_chines_a_interface_sai_em_chines() {
+        definir_na_thread("zh-CN");
+        assert_eq!(tr("Salvar"), "保存");
+        assert_eq!(tr("Planilha"), "工作表");
+        assert_eq!(mostrar_formula("=SOMA(1;MÉDIA(2;3))"), "=SUM(1;AVERAGE(2;3))");
+        definir_na_thread("pt-BR");
     }
 
     #[test]

@@ -99,11 +99,11 @@ pub(super) fn opcoes_grade(app: &App) -> Element<'_, Msg> {
 /// Idioma da interface e das fórmulas (Configurações e Primeiros passos).
 pub(super) fn lista_idioma(app: &App) -> Element<'_, Msg> {
     feather_ui::componentes::lista_suspensa(
-        tr!("Idioma"), &["Português (Brasil)", "English (United States)", "Español", "Français"],
+        tr!("Idioma"), &["Português (Brasil)", "English (United States)", "Español", "Français", "简体中文"],
         Some(match app.config.idioma.as_str() {
-            "en-US" => "English (United States)", "es-ES" => "Español", "fr-FR" => "Français", _ => "Português (Brasil)",
+            "en-US" => "English (United States)", "es-ES" => "Español", "fr-FR" => "Français", "zh-CN" => "简体中文", _ => "Português (Brasil)",
         }),
-        |v| Msg::Idioma(match v { "English (United States)" => "en-US", "Español" => "es-ES", "Français" => "fr-FR", _ => "pt-BR" }),
+        |v| Msg::Idioma(match v { "English (United States)" => "en-US", "Español" => "es-ES", "Français" => "fr-FR", "简体中文" => "zh-CN", _ => "pt-BR" }),
         210.0,
     ).into()
 }
@@ -276,7 +276,7 @@ pub(super) fn visualizar(app: &App) -> Element<'_, Msg> {
             linha(tr!("Idioma"), tr!("Muda nomes das funções (SOMA ou SUM), separadores (; ou ,) e a Ajuda F1."),
                 lista_idioma(app)),
             linha(tr!("Separadores de fórmulas e texto/CSV"), tr!("Definidos pelo idioma; Padrão aplicado às fórmulas e ao texto/CSV."),
-                text(if app.config.idioma == "en-US" { tr!("Vírgula (,)") } else { tr!("Ponto e vírgula (;)") }).size(12)),
+                text(if matches!(app.config.idioma.as_str(), "en-US" | "zh-CN") { tr!("Vírgula (,)") } else { tr!("Ponto e vírgula (;)") }).size(12)),
             linha(tr!("Detectar separador do arquivo CSV"), tr!("Desligado: usa o idioma (; em português, , em inglês). Ligado: detecta um único separador; os demais ficam no texto."),
                 toggler("", app.config.csv_detectar_separador).on_toggle(Msg::CsvDetectarSeparador).color(COR_AZUL_ACENTO())),
             linha(tr!("Mover a seleção após Enter"), tr!("Como no Excel: quem digita uma linha por vez escolhe Para a direita. Shift+Enter vai para o lado oposto."),
@@ -746,7 +746,7 @@ fn descricao_nucleos() -> String {
     let ghz = p::frequencia_maxima_ghz()
         .map(|g| {
             let n = format!("{g:.2}");
-            let n = if crate::idioma::lingua() == crate::idioma::Lingua::En { n } else { n.replace('.', ",") };
+            let n = if matches!(crate::idioma::lingua(), crate::idioma::Lingua::En | crate::idioma::Lingua::Zh) { n } else { n.replace('.', ",") };
             trf!(" · até {n} GHz")
         })
         .unwrap_or_default();

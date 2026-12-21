@@ -120,7 +120,7 @@ fn numero(t: &str) -> Option<f64> {
 /// Número como se digita no idioma da interface.
 fn numero_texto(x: f64) -> String {
     let t = if x.fract() == 0.0 && x.abs() < 1e15 { format!("{}", x as i64) } else { format!("{x}") };
-    if crate::idioma::lingua() == crate::idioma::Lingua::En { t } else { t.replace('.', ",") }
+    if matches!(crate::idioma::lingua(), crate::idioma::Lingua::En | crate::idioma::Lingua::Zh) { t } else { t.replace('.', ",") }
 }
 
 /// Faixas de ~10 grupos com passo "redondo" (1, 2, 5 × 10ⁿ), do mínimo ao

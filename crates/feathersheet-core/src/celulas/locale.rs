@@ -90,6 +90,21 @@ impl LocaleConfig {
         }
     }
 
+    /// 简体中文：`1,250.50`，`¥1,250.50`，公式用 `,` 分隔（中文版 Excel 同英文）。
+    pub fn zh_cn() -> Self {
+        LocaleConfig {
+            code: "zh-CN".into(),
+            name: "简体中文".into(),
+            decimal_separator: '.',
+            thousands_separator: ',',
+            formula_arg_separator: ',',
+            currency_symbol: "¥".into(),
+            currency_code: "CNY".into(),
+            currency_before: true,
+            currency_space: false,
+        }
+    }
+
     /// As que já vêm prontas, pelo código; as outras chegam do arquivo de língua.
     pub fn embutida(code: &str) -> Option<Self> {
         match code {
@@ -97,6 +112,7 @@ impl LocaleConfig {
             "en-US" | "en_US" | "en" => Some(Self::en_us()),
             "es-ES" | "es_ES" | "es" => Some(Self::es_es()),
             "fr-FR" | "fr_FR" | "fr" => Some(Self::fr_fr()),
+            "zh-CN" | "zh_CN" | "zh" => Some(Self::zh_cn()),
             _ => None,
         }
     }
@@ -305,6 +321,7 @@ mod testes {
         assert_eq!(LocaleConfig::embutida("en").unwrap().formula_arg_separator, ',');
         assert_eq!(LocaleConfig::embutida("es").unwrap().formula_arg_separator, ';');
         assert_eq!(LocaleConfig::embutida("fr-FR").unwrap().thousands_separator, ' ');
+        assert_eq!(LocaleConfig::embutida("zh-CN").unwrap().formula_arg_separator, ',');
         assert!(LocaleConfig::embutida("de-DE").is_none(), "as outras vêm do arquivo de língua");
     }
 

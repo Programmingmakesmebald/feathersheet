@@ -2058,7 +2058,7 @@ impl App {
                 Task::none()
             }
             Msg::Idioma(codigo) => {
-                if matches!(codigo, "pt-BR" | "en-US" | "es-ES" | "fr-FR") {
+                if matches!(codigo, "pt-BR" | "en-US" | "es-ES" | "fr-FR" | "zh-CN") {
                     self.confirmar();
                     self.config.idioma = codigo.to_owned();
                     feathersheet_core::set_locale_config(self.regionalizacao());

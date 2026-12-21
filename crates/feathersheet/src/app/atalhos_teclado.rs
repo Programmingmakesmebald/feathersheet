@@ -161,7 +161,7 @@ fn data_hora_de_agora(app: &App, hora: bool) -> String {
         return format!("{:02}:{:02}", minutos / 60, minutos % 60);
     }
     let (y, m, d) = serial_to_ymd(serial.floor() as i64);
-    if app.config.idioma == "en-US" { format!("{y:04}-{m:02}-{d:02}") } else { format!("{d:02}/{m:02}/{y:04}") }
+    if matches!(app.config.idioma.as_str(), "en-US" | "zh-CN") { format!("{y:04}-{m:02}-{d:02}") } else { format!("{d:02}/{m:02}/{y:04}") }
 }
 
 /// A aba visível ao lado da atual (as ocultas ficam no arquivo e não pegam a seleção).

@@ -129,12 +129,13 @@ pub struct Configuracao {
 fn csv_detectar_padrao() -> bool { true }
 
 /// O idioma da interface para o idioma do sistema ("pt-PT", "en_GB.UTF-8"…):
-/// português vira pt-BR, espanhol es-ES, francês fr-FR; qualquer outro, inglês.
+/// português vira pt-BR, espanhol es-ES, francês fr-FR, chinês zh-CN; qualquer outro, inglês.
 pub fn idioma_suportado(sistema: Option<&str>) -> &'static str {
     match sistema.map(|s| s.to_ascii_lowercase()) {
         Some(s) if s.starts_with("pt") => "pt-BR",
         Some(s) if s.starts_with("es") => "es-ES",
         Some(s) if s.starts_with("fr") => "fr-FR",
+        Some(s) if s.starts_with("zh") => "zh-CN",
         Some(_) => "en-US",
         None => "pt-BR",
     }
@@ -256,7 +257,7 @@ impl Configuracao {
 
     pub fn separador_csv(&self) -> Option<char> {
         if self.csv_detectar_separador { None }
-        else { Some(if self.idioma == "en-US" { ',' } else { ';' }) }
+        else { Some(if matches!(self.idioma.as_str(), "en-US" | "zh-CN") { ',' } else { ';' }) }
     }
 
     /// Antes desta preferência existir, acento diferente do padrão era escolha manual.
@@ -276,7 +277,7 @@ impl Configuracao {
             ..Default::default()
         });
         c.existia = existia;
-        if !matches!(c.idioma.as_str(), "pt-BR" | "en-US" | "es-ES" | "fr-FR") { c.idioma = "pt-BR".into(); }
+        if !matches!(c.idioma.as_str(), "pt-BR" | "en-US" | "es-ES" | "fr-FR" | "zh-CN") { c.idioma = "pt-BR".into(); }
         c.acento = c.acento.min(feather_ui::tema::ACENTOS.len().saturating_sub(1));
         c.linhas_visiveis = c.linhas_visiveis.clamp(10, 50);
         c.colunas_visiveis = c.colunas_visiveis.clamp(6, 24);
@@ -363,6 +364,7 @@ mod testes_ui010 {
         assert_eq!(idioma_suportado(Some("en-GB")), "en-US");
         assert_eq!(idioma_suportado(Some("de-DE")), "en-US");
         assert_eq!(idioma_suportado(Some("es_MX.UTF-8")), "es-ES");
+        assert_eq!(idioma_suportado(Some("zh_CN.UTF-8")), "zh-CN");
         assert_eq!(idioma_suportado(None), "pt-BR");
     }
 

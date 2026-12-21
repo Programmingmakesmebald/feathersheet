@@ -15,10 +15,10 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock};
 
-const LINGUAS: [Lingua; 4] = [Lingua::Pt, Lingua::En, Lingua::Es, Lingua::Fr];
+const LINGUAS: [Lingua; 5] = [Lingua::Pt, Lingua::En, Lingua::Es, Lingua::Fr, Lingua::Zh];
 
 fn nome_lingua(l: Lingua) -> &'static str {
-    match l { Lingua::Pt => "Português", Lingua::En => "English", Lingua::Es => "Español", Lingua::Fr => "Français" }
+    match l { Lingua::Pt => "Português", Lingua::En => "English", Lingua::Es => "Español", Lingua::Fr => "Français", Lingua::Zh => "简体中文" }
 }
 
 fn listas_do_sistema(l: Lingua) -> &'static [&'static str] {
@@ -27,6 +27,8 @@ fn listas_do_sistema(l: Lingua) -> &'static [&'static str] {
         Lingua::En => &["/usr/share/dict/american-english", "/usr/share/dict/british-english", "/usr/share/dict/words"],
         Lingua::Es => &["/usr/share/dict/spanish"],
         Lingua::Fr => &["/usr/share/dict/french"],
+        // O chinês ainda não tem lista do sistema: usa o dicionario-zh-CN.txt das preferências.
+        Lingua::Zh => &[],
     }
 }
 

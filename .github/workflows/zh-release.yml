@@ -1,0 +1,71 @@
+name: zh-release
+# 发布中文版 Release：等待最近的 zh-build 与 zh-macos 成功完成，
+# 下载产物（Windows exe 与 macOS 双架构 dmg），创建 tag 与 Release 并上传附件。
+# 仅在本文件变化时触发，发布后不再修改本文件，避免重复触发。
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/zh-release.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 等待构建完成
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for i in $(seq 1 90); do
+            s1=$(gh run list --workflow=zh-build.yml --limit 1 --json status,conclusion -q '.[0] | "\(.status) \(.conclusion)"')
+            s2=$(gh run list --workflow=zh-macos.yml --limit 1 --json status,conclusion -q '.[0] | "\(.status) \(.conclusion)"')
+            echo "[$i] zh-build: $s1 | zh-macos: $s2"
+            if [ "$s1" = "completed success" ] && [ "$s2" = "completed success" ]; then
+              echo "both succeeded"
+              break
+            fi
+            case "$s1" in completed\ * ) [ "$s1" = "completed success" ] || { echo "zh-build failed: $s1"; exit 1; };; esac
+            case "$s2" in completed\ * ) [ "$s2" = "completed success" ] || { echo "zh-macos failed: $s2"; exit 1; };; esac
+            sleep 30
+          done
+          [ "$s1" = "completed success" ] && [ "$s2" = "completed success" ]
+
+      - name: 下载构建产物
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          win_run=$(gh run list --workflow=zh-build.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          mac_run=$(gh run list --workflow=zh-macos.yml --status success --limit 1 --json databaseId -q '.[0].databaseId')
+          echo "win_run=$win_run mac_run=$mac_run"
+          mkdir -p dist
+          gh run download "$win_run" -n feathersheet-zh-windows -D dist/win
+          gh run download "$mac_run" -n feathersheet-zh-macos-intel -D dist/mac-intel
+          gh run download "$mac_run" -n feathersheet-zh-macos-apple-silicon -D dist/mac-arm
+          find dist -type f | head -30
+
+      - name: 创建 Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          win_exe=$(find dist/win -name 'feathersheet.exe' | head -1)
+          cp "$win_exe" dist/FeatherSheet-0.5.4-zh-windows-x64.exe
+          (cd dist && sha256sum FeatherSheet-0.5.4-zh-windows-x64.exe > FeatherSheet-0.5.4-zh-windows-x64.exe.sha256)
+          cp dist/mac-intel/*.dmg dist/mac-intel/*.sha256 dist/
+          cp dist/mac-arm/*.dmg dist/mac-arm/*.sha256 dist/
+          ls -la dist
+          gh release create v0.5.4-zh \
+            --target "$(git rev-parse HEAD)" \
+            --title "FeatherSheet 0.5.4 简体中文版" \
+            --notes-file .zh-dict/RELEASE_NOTES.md \
+            dist/FeatherSheet-0.5.4-zh-windows-x64.exe \
+            dist/FeatherSheet-0.5.4-zh-windows-x64.exe.sha256 \
+            dist/*.dmg dist/*.sha256

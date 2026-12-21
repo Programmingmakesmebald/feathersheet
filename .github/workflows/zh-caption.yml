@@ -1,7 +1,6 @@
 name: zh-caption
-# 中文渲染最小验证：把界面字典里几个高频菜单临时替换成中文，
-# 云端编译后离屏自拍一张截图，提交回仓库供下载查看。
-# 只在 workflow 文件变化时触发，避免截图提交造成循环。
+# 中文渲染最小验证：把截图里确定可见的菜单 key 临时替换成中文，
+# 云端编译后离屏自拍一张截图，连同 exe 一起提交回仓库供下载查看。
 on:
   push:
     branches: [main]
@@ -21,7 +20,7 @@ jobs:
       - name: 注入中文测试字符串
         shell: bash
         run: |
-          python -c "import json; p='src/idiomas/interface.en-US.json'; d=json.load(open(p,encoding='utf-8')); [d.__setitem__(k,v) for k,v in {'Arquivo':'文件','Editar':'编辑','Ajuda':'帮助','Visualizar':'视图','Novo':'新建','Salvar':'保存','Fechar':'关闭'}.items()]; json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+          python -c "import json; p='src/idiomas/interface.en-US.json'; d=json.load(open(p,encoding='utf-8')); [d.__setitem__(k,v) for k,v in {'Início':'首页','Inserir':'插入','Desfazer':'撤销','Refazer':'重做','Recortar':'剪切','Copiar':'复制','Colar':'粘贴','Desenhar':'绘图','Exibir':'视图','Revisão':'审阅','Dados':'数据','Fórmulas':'公式','Ferramentas':'工具','Arquivo':'文件','Editar':'编辑','Ajuda':'帮助','Visualizar':'预览','Novo':'新建','Salvar':'保存','Fechar':'关闭'}.items()]; json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
 
       - name: 编译
         working-directory: crates/feathersheet
@@ -40,13 +39,12 @@ jobs:
           timeout 90 crates/feathersheet/target/release/feathersheet.exe || true
           ls -la zh-caption.png || echo "NO_CAPTURE"
 
-      - name: 提交截图
+      - name: 提交截图和 exe
         shell: bash
         run: |
-          if [ -f zh-caption.png ]; then
-            git config user.name "zh-caption-bot"
-            git config user.email "zh-caption-bot@users.noreply.github.com"
-            git add zh-caption.png
-            git commit -m "chore: 中文渲染验证截图 [skip ci]" || true
-            git push || true
-          fi
+          cp crates/feathersheet/target/release/feathersheet.exe feathersheet-zh-test.exe
+          git config user.name "zh-caption-bot"
+          git config user.email "zh-caption-bot@users.noreply.github.com"
+          git add -f zh-caption.png feathersheet-zh-test.exe
+          git commit -m "chore: 中文渲染验证截图与测试 exe [skip ci]" || true
+          git push || true

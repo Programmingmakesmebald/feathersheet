@@ -2,7 +2,7 @@ name: zh-macos
 # 简体中文版 macOS（Apple Silicon / M 系列）构建：校验 zh-CN 词典后编译，组装 .app 与 .dmg，
 # 由 publicar 任务把 dmg 与 sha256 推送到 zh-dist 分支，提供免登录下载地址（不创建 Release）。
 # 与上游 macos.yml 一致：未签名未公证，首次打开需右键 -> 打开。
-# retry: 2026-12-21T11:00Z 首次运行因 macOS runner 容量不足被取消，重新触发。
+# retry-2: 2026-12-21T11:17Z 前两次因 runner 排队超 15 分钟被系统取消，重新触发。
 on:
   push:
     branches: [main]

@@ -1,6 +1,8 @@
 name: zh-macos
-# 中文界面版 macOS 构建：合并 .zh-dict 分片后编译 Intel 与 Apple Silicon 两个架构，
-# 组装 .app 与 .dmg 并作为 artifact 上传，发布时由 zh-release 挂到 Release。
+# 中文界面版 macOS 构建：合并 .zh-dict 分片后编译，组装 .app 与 .dmg
+# 并作为 artifact 上传，发布时由 zh-release 挂到 Release。
+# 两个 job：intel（x86_64 target）与 apple-silicon（原生 aarch64，不指定 target）。
+# 不指定 target 可避免 macOS arm64 runner 容量不足时 job 长时间排队被取消。
 # 与上游 macos.yml 一致：未签名未公证，首次打开需右键 -> 打开。
 on:
   push:
@@ -13,18 +15,8 @@ permissions:
   contents: read
 
 jobs:
-  dmg:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - alvo: x86_64-apple-darwin
-            maquina: macos-latest
-            nome: intel
-          - alvo: aarch64-apple-darwin
-            maquina: macos-latest
-            nome: apple-silicon
-    runs-on: ${{ matrix.maquina }}
+  intel:
+    runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -46,19 +38,19 @@ jobs:
       - name: Rust
         run: |
           rustup toolchain install stable --profile minimal
-          rustup target add ${{ matrix.alvo }}
+          rustup target add x86_64-apple-darwin
 
       - name: 编译
         working-directory: crates/feathersheet
-        run: cargo build --release --target ${{ matrix.alvo }}
+        run: cargo build --release --target x86_64-apple-darwin
 
       - name: 组装 .app 与 .dmg
         run: |
-          set -euo pipefail
+          set -euxo pipefail
           versao="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/feathersheet/Cargo.toml | head -1)"
           app="dist-mac/FeatherSheet.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp "crates/feathersheet/target/${{ matrix.alvo }}/release/feathersheet" "$app/Contents/MacOS/feathersheet"
+          cp "crates/feathersheet/target/x86_64-apple-darwin/release/feathersheet" "$app/Contents/MacOS/feathersheet"
           strip "$app/Contents/MacOS/feathersheet" || true
 
           icones="dist-mac/feathersheet.iconset"
@@ -108,14 +100,109 @@ jobs:
 
           ln -s /Applications dist-mac/Applications
           rm -f "$icones"/*.png && rmdir "$icones"
-          dmg="FeatherSheet-${versao}-zh-macos-${{ matrix.nome }}.dmg"
+          dmg="FeatherSheet-${versao}-zh-macos-intel.dmg"
           hdiutil create -volname "FeatherSheet ${versao}" -srcfolder dist-mac -ov -format UDZO "$dmg"
           shasum -a 256 "$dmg" > "$dmg.sha256"
           echo "DMG=$dmg" >> "$GITHUB_ENV"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: feathersheet-zh-macos-${{ matrix.nome }}
+          name: feathersheet-zh-macos-intel
+          path: |
+            ${{ env.DMG }}
+            ${{ env.DMG }}.sha256
+
+  apple-silicon:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 合并中文界面字典
+        run: |
+          python3 - <<'PY'
+          import json, glob
+          partes = sorted(glob.glob('.zh-dict/part*.json'))
+          assert len(partes) == 15, f'esperava 15 partes, achei {len(partes)}'
+          d = {}
+          for p in partes:
+              d.update(json.load(open(p, encoding='utf-8')))
+          assert len(d) == 6964, f'esperava 6964 chaves, achei {len(d)}'
+          with open('src/idiomas/interface.en-US.json', 'w', encoding='utf-8', newline='\n') as fh:
+              json.dump(d, fh, ensure_ascii=False, indent=1)
+          print('dicionario chines:', len(d), 'chaves de', len(partes), 'partes')
+          PY
+
+      - name: Rust
+        run: rustup toolchain install stable --profile minimal
+
+      - name: 编译
+        working-directory: crates/feathersheet
+        run: cargo build --release
+
+      - name: 组装 .app 与 .dmg
+        run: |
+          set -euxo pipefail
+          versao="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/feathersheet/Cargo.toml | head -1)"
+          app="dist-mac/FeatherSheet.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp "crates/feathersheet/target/release/feathersheet" "$app/Contents/MacOS/feathersheet"
+          strip "$app/Contents/MacOS/feathersheet" || true
+
+          icones="dist-mac/feathersheet.iconset"
+          mkdir -p "$icones"
+          for t in 16 32 128 256 512; do
+            cp "pacote/icones/feathersheet-$t.png" "$icones/icon_${t}x${t}.png"
+          done
+          cp pacote/icones/feathersheet-32.png "$icones/icon_16x16@2x.png"
+          cp pacote/icones/feathersheet-64.png "$icones/icon_32x32@2x.png"
+          cp pacote/icones/feathersheet-256.png "$icones/icon_128x128@2x.png"
+          cp pacote/icones/feathersheet-512.png "$icones/icon_256x256@2x.png"
+          iconutil -c icns "$icones" -o "$app/Contents/Resources/feathersheet.icns"
+
+          cat > "$app/Contents/Info.plist" <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>CFBundleName</key><string>FeatherSheet</string>
+            <key>CFBundleDisplayName</key><string>FeatherSheet</string>
+            <key>CFBundleIdentifier</key><string>org.featheroffice.feathersheet</string>
+            <key>CFBundleVersion</key><string>${versao}</string>
+            <key>CFBundleShortVersionString</key><string>${versao}</string>
+            <key>CFBundleExecutable</key><string>feathersheet</string>
+            <key>CFBundleIconFile</key><string>feathersheet</string>
+            <key>CFBundlePackageType</key><string>APPL</string>
+            <key>LSMinimumSystemVersion</key><string>11.0</string>
+            <key>NSHighResolutionCapable</key><true/>
+            <key>CFBundleDocumentTypes</key>
+            <array>
+              <dict>
+                <key>CFBundleTypeName</key><string>Planilha FeatherSheet</string>
+                <key>CFBundleTypeExtensions</key><array><string>fshz</string></array>
+                <key>CFBundleTypeRole</key><string>Editor</string>
+                <key>CFBundleTypeIconFile</key><string>feathersheet</string>
+              </dict>
+              <dict>
+                <key>CFBundleTypeName</key><string>Planilha</string>
+                <key>CFBundleTypeExtensions</key><array><string>xlsx</string><string>csv</string><string>parquet</string></array>
+                <key>CFBundleTypeRole</key><string>Editor</string>
+              </dict>
+            </array>
+          </dict>
+          </plist>
+          PLIST
+          sed -i '' 's/^          //' "$app/Contents/Info.plist"
+
+          ln -s /Applications dist-mac/Applications
+          rm -f "$icones"/*.png && rmdir "$icones"
+          dmg="FeatherSheet-${versao}-zh-macos-apple-silicon.dmg"
+          hdiutil create -volname "FeatherSheet ${versao}" -srcfolder dist-mac -ov -format UDZO "$dmg"
+          shasum -a 256 "$dmg" > "$dmg.sha256"
+          echo "DMG=$dmg" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: feathersheet-zh-macos-apple-silicon
           path: |
             ${{ env.DMG }}
             ${{ env.DMG }}.sha256

@@ -1,0 +1,52 @@
+name: zh-caption
+# 中文渲染最小验证：把界面字典里几个高频菜单临时替换成中文，
+# 云端编译后离屏自拍一张截图，提交回仓库供下载查看。
+# 只在 workflow 文件变化时触发，避免截图提交造成循环。
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/zh-caption.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  caption:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 注入中文测试字符串
+        shell: bash
+        run: |
+          python -c "import json; p='src/idiomas/interface.en-US.json'; d=json.load(open(p,encoding='utf-8')); [d.__setitem__(k,v) for k,v in {'Arquivo':'文件','Editar':'编辑','Ajuda':'帮助','Visualizar':'视图','Novo':'新建','Salvar':'保存','Fechar':'关闭'}.items()]; json.dump(d,open(p,'w',encoding='utf-8'),ensure_ascii=False,indent=2)"
+
+      - name: 编译
+        working-directory: crates/feathersheet
+        shell: bash
+        env:
+          CARGO_PROFILE_DEV_DEBUG: 0
+        run: cargo build --release --locked
+
+      - name: 离屏自拍
+        shell: bash
+        env:
+          FEATHERSHEET_CAPTURAR: zh-caption.png
+          FEATHERSHEET_CAPTURAR_IDIOMA: en-US
+          FEATHERSHEET_CAPTURAR_MENU_CLASSICO: "1"
+        run: |
+          timeout 90 crates/feathersheet/target/release/feathersheet.exe || true
+          ls -la zh-caption.png || echo "NO_CAPTURE"
+
+      - name: 提交截图
+        shell: bash
+        run: |
+          if [ -f zh-caption.png ]; then
+            git config user.name "zh-caption-bot"
+            git config user.email "zh-caption-bot@users.noreply.github.com"
+            git add zh-caption.png
+            git commit -m "chore: 中文渲染验证截图 [skip ci]" || true
+            git push || true
+          fi

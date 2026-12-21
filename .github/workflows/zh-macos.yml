@@ -2,7 +2,9 @@ name: zh-macos
 # 简体中文版 macOS（Apple Silicon / M 系列）构建：校验 zh-CN 词典后编译，组装 .app 与 .dmg，
 # 由 publicar 任务把 dmg 与 sha256 推送到 zh-dist 分支，提供免登录下载地址（不创建 Release）。
 # 与上游 macos.yml 一致：未签名未公证，首次打开需右键 -> 打开。
-# retry-3: 2026-12-21T11:30Z 手动取消排队中的 retry-2 后重新触发。
+# retry-4: arm64 的 macos-latest runner 多次排队/分配失败，改用 macos-15-intel 主机
+# 交叉编译 aarch64-apple-darwin 目标（产物仍为 M 系列原生 arm64），并校验二进制架构。
+
 on:
   push:
     branches: [main]
@@ -15,7 +17,7 @@ permissions:
 
 jobs:
   apple-silicon:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     steps:
       - uses: actions/checkout@v4
 
@@ -30,11 +32,13 @@ jobs:
           PY
 
       - name: Rust
-        run: rustup toolchain install stable --profile minimal
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup target add aarch64-apple-darwin
 
       - name: 编译
         working-directory: crates/feathersheet
-        run: cargo build --release --locked
+        run: cargo build --release --locked --target aarch64-apple-darwin
 
       - name: 组装 .app 与 .dmg
         run: |
@@ -42,8 +46,12 @@ jobs:
           versao="$(sed -n 's/^version = "\(.*\)"/\1/p' crates/feathersheet/Cargo.toml | head -1)"
           app="dist-mac/FeatherSheet.app"
           mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-          cp "crates/feathersheet/target/release/feathersheet" "$app/Contents/MacOS/feathersheet"
+          cp "crates/feathersheet/target/aarch64-apple-darwin/release/feathersheet" "$app/Contents/MacOS/feathersheet"
           strip "$app/Contents/MacOS/feathersheet" || true
+          # 校验产物确为 Apple Silicon (arm64) 二进制
+          arqs="$(lipo -archs "$app/Contents/MacOS/feathersheet")"
+          echo "arquiteturas: $arqs"
+          echo "$arqs" | grep -q arm64
 
           icones="dist-mac/feathersheet.iconset"
           mkdir -p "$icones"

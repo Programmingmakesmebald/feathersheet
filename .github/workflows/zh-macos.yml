@@ -4,6 +4,7 @@ name: zh-macos
 # 两个 job：intel（x86_64 target）与 apple-silicon（原生 aarch64，不指定 target）。
 # 不指定 target 可避免 macOS arm64 runner 容量不足时 job 长时间排队被取消。
 # 与上游 macos.yml 一致：未签名未公证，首次打开需右键 -> 打开。
+# [临时] 暂停 zh-release 发布：两个 job 第一步立即失败，使等待中的 zh-release 终止。
 on:
   push:
     branches: [main]
@@ -18,6 +19,8 @@ jobs:
   intel:
     runs-on: macos-latest
     steps:
+      - name: 暂停发布占位（临时）
+        run: exit 1
       - uses: actions/checkout@v4
 
       - name: 合并中文界面字典
@@ -115,6 +118,8 @@ jobs:
   apple-silicon:
     runs-on: macos-latest
     steps:
+      - name: 暂停发布占位（临时）
+        run: exit 1
       - uses: actions/checkout@v4
 
       - name: 合并中文界面字典
